@@ -18,3 +18,7 @@ jobs:
 7. Maintain restricted documents for data inventory, data flows, TOM, AVV/subprocessors, retention/deletion, DSFA if needed, AI registry/risk/evaluation/oversight, threat model, backup/restore, incident response. Review after material changes.
 
 Open: dedicated private template repository, organization-level rulesets and product-level enforcement, external/legal review and production validation. No new paid service or live deployment in this pilot.
+
+## Strict shared secret-scan policy
+
+The shared workflow uses built-in scanner rules, ignores inline suppressions and refuses a repository-controlled ignore file. A generated synthetic canary must trigger the dedicated finding exit code, and a clean fixture must pass. Product-specific existing exceptions must be triaged and approved separately before adopting this strict baseline. A scanner failure blocks the gate; it is not evidence that a secret exists. Current-tree scanning is not a full-history baseline, and the shared workflow is not a replacement for existing product SAST/SCA or stricter controls. Protect the workflow definition and pin the approved shared revision; a green check alone is not protection against unauthorized workflow changes.
