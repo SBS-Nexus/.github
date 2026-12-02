@@ -51,5 +51,12 @@ jobs:
           printf 'Checked revision: %s\nTree: %s\n' "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_STEP_SUMMARY"
       - name: Python negative and positive policy tests
         run: python3 -m unittest discover -s secure-ai-starter -p 'test_*.py' -v
-      - name: PostgreSQL RLS negative and positive tests
-        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d starter_test -f secure-ai-starter/rls_test.sql
+      - name: Verify database runner refuses missing opt-in
+        run: |
+          status=0
+          env -u SBS_STARTER_ALLOW_DISPOSABLE bash secure-ai-starter/run_disposable_db_tests.sh || status=$?
+          test "$status" -eq 2
+      - name: PostgreSQL RLS and membership ACL tests
+        env:
+          SBS_STARTER_ALLOW_DISPOSABLE: "1"
+        run: bash secure-ai-starter/run_disposable_db_tests.sh
