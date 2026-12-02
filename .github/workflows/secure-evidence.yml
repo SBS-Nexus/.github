@@ -29,9 +29,35 @@ jobs:
             git diff --check "$BASE_SHA" HEAD
           fi
           printf 'Checked revision: %s\nTree: %s\n' "$(git rev-parse HEAD)" "$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_STEP_SUMMARY"
-      - name: Gitleaks current-tree scan (redacted)
+      - name: Gitleaks current-tree scan (redacted, centrally enforced)
+        env:
+          SCANNER_IMAGE: ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854
+          GITLEAKS_CONFIG_TOML: |
+            [extend]
+            useDefault = true
         run: |
-          docker pull ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854
-          docker run --rm --network none -v "$PWD:/repo:ro" \
-            ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854 \
-            dir --redact --no-color /repo
+          set -euo pipefail
+          # Repository-controlled ignore files are not accepted by this strict gate.
+          # Existing product-specific exceptions need separate review before opt-in.
+          if [ -e .gitleaksignore ] || [ -L .gitleaksignore ]; then
+            echo "Repository ignore file requires separate approved policy; strict scan stopped."
+            exit 1
+          fi
+          docker pull "$SCANNER_IMAGE"
+          scan() {
+            docker run --rm --network none \
+              -e GITLEAKS_CONFIG_TOML -v "$1:/scan:ro" "$SCANNER_IMAGE" \
+              dir --redact=100 --no-color --ignore-gitleaks-allow \
+              --gitleaks-ignore-path /sbs-no-ignore-file --exit-code 23 /scan
+          }
+          # A synthetic, non-issued token is generated at runtime. Never print it.
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          printf 'ordinary synthetic text\n' > "$fixture/check.txt"
+          scan "$fixture"
+          python3 -c 'import secrets,string; print("token = " + "ghp_" + "".join(secrets.choice(string.ascii_letters+string.digits) for _ in range(36)) + " #gitleaks:allow")' > "$fixture/check.txt"
+          status=0
+          scan "$fixture" || status=$?
+          test "$status" -eq 23
+          echo "PASS: scanner detects synthetic secret despite inline suppression"
+          scan "$PWD"
